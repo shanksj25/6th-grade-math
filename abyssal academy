@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Abyssal Academy: Decimal Deep Dive</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Removed external Google Fonts to prevent loading blocks in Google Sites */
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+            background: #0f172a;
+            overflow: hidden;
+            color: white;
+            margin: 0;
+        }
+
+        .aquarium-bg {
+            background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 30%, #075985 70%, #0c4a6e 100%);
+            position: relative;
+            overflow: hidden;
+            border-radius: 0 0 2rem 2rem;
+        }
+
+        .swimmer {
+            position: absolute;
+            transition: all 5s ease-in-out;
+            user-select: none;
+            cursor: pointer;
+            z-index: 20;
+        }
+
+        .scaffold-active {
+            filter: brightness(0.4) blur(2px);
+            pointer-events: none;
+        }
+
+        .sonar-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 1px;
+            background: #1e293b;
+            border: 2px solid #38bdf8;
+        }
+
+        .sonar-cell {
+            aspect-ratio: 1;
+            background: #0f172a;
+        }
+
+        .sonar-cell.shaded-a { background: rgba(56, 189, 248, 0.3); }
+        .sonar-cell.shaded-b { background: rgba(245, 158, 11, 0.3); }
+        .sonar-cell.overlap { 
+            background: #fbbf24; 
+            box-shadow: inset 0 0 10px #fff;
+            z-index: 10;
+        }
+
+        .submarine {
+            transition: left 1s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-fancy {
+            transition: all 0.2s;
+            box-shadow: 0 4px 0 #0369a1;
+        }
+        .btn-fancy:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #0369a1;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <nav class="bg-slate-900 border-b border-sky-800 p-4 flex justify-between items-center z-50">
+        <div class="flex items-center gap-3">
+            <div class="bg-sky-500 p-2 rounded-lg shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16c.5 0 1 1 2 1s1.5-1 2.5-1 1.5 1 2.5 1 1.5-1 2.5-1 1.5 1 2.5 1 1.5-1 2.5-1 1.5 1 2.5 1 1-1 2-1"/><path d="M2 12c.5 0 1 1 2 1s1.5-1 2.5-1 1.5 1 2.5 1 1.5-1 2.5-1 1.5 1 2.5 1 1.5-1 2.5-1 1.5 1 2.5 1 1-1 2-1"/><path d="M2 8c.5 0 1 1 2 1s1.5-1 2.5-1 1.5 1 2.5 1 1.5-1 2.5-1 1.5 1 2.5-1 1.5 1 2.5-1 1.5 1 2.5-1 1-1 2-1"/></svg>
+            </div>
+            <h1 class="text-xl font-black tracking-tighter text-sky-400">ABYSSAL ACADEMY</h1>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <div class="bg-slate-800 px-4 py-2 rounded-full border border-sky-500 flex items-center gap-2">
+                <span class="text-yellow-400">💎</span>
+                <span id="diamond-count" class="font-bold text-lg">0</span>
+            </div>
+            <button onclick="toggleShop()" class="bg-sky-600 hover:bg-sky-500 px-4 py-2 rounded-xl font-bold btn-fancy text-sm">Market</button>
+        </div>
+    </nav>
+
+    <div class="flex-1 flex overflow-hidden">
+        <div class="flex-1 flex flex-col">
+            <div id="aquarium" class="flex-1 aquarium-bg relative">
+                <div id="placement-guide" class="absolute top-10 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur px-6 py-2 rounded-full border border-white/20 hidden z-30 text-sm">
+                    Click in the water to place your item!
+                </div>
+                <div id="placed-animals"></div>
+            </div>
+
+            <div class="h-64 bg-slate-800 border-t-4 border-sky-600 p-4 relative overflow-hidden">
+                <div class="absolute top-2 left-4 flex items-center gap-2">
+                    <div class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+                    <span class="text-[10px] font-bold text-sky-400 uppercase tracking-widest">Sonar System: Analysis</span>
+                </div>
+                <div id="sonar-content" class="w-full h-full flex items-center justify-center pt-4">
+                    <p class="text-slate-500 italic text-sm">Initializng Sonar...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-80 md:w-96 bg-slate-900 border-l border-sky-900 p-6 flex flex-col items-center shrink-0">
+            <div class="w-full text-center mb-6">
+                <p class="text-sky-500 text-[10px] font-bold uppercase tracking-widest mb-1">Target Coordinates</p>
+                <div id="equation" class="text-4xl font-bold text-white tracking-tight">--</div>
+            </div>
+
+            <div id="hint-box" class="hidden w-full bg-sky-900 border border-sky-500 rounded-2xl p-4 mb-6">
+                <p id="hint-text" class="text-xs mb-3 text-white leading-relaxed"></p>
+                <div id="scaffold-options" class="flex flex-col gap-2"></div>
+            </div>
+
+            <div id="math-ui" class="w-full">
+                <div id="answer-grid" class="grid grid-cols-2 gap-3"></div>
+            </div>
+
+            <div class="mt-auto w-full">
+                <div class="bg-sky-950 p-4 rounded-2xl border border-sky-800">
+                    <div class="flex justify-between text-[10px] font-bold text-sky-400 mb-2 uppercase">
+                        <span>Academy Level</span>
+                        <span id="stat-level">Level 1</span>
+                    </div>
+                    <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+                        <div id="xp-bar" class="h-full bg-sky-400 transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="shop-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md hidden z-[100] items-center justify-center p-6">
+        <div class="bg-slate-900 border border-sky-800 w-full max-w-lg rounded-3xl overflow-hidden flex flex-col max-h-[80vh]">
+            <div class="p-6 border-b border-sky-900 flex justify-between items-center bg-slate-800/50">
+                <div class="flex gap-4">
+                    <button onclick="switchTab('fish')" id="tab-fish" class="text-lg font-bold text-sky-400 border-b-2 border-sky-400 pb-1">Fish</button>
+                    <button onclick="switchTab('decor')" id="tab-decor" class="text-lg font-bold text-slate-500 hover:text-sky-300 pb-1">Decor</button>
+                </div>
+                <button onclick="toggleShop()" class="text-2xl text-slate-500 hover:text-white">&times;</button>
+            </div>
+            <div id="shop-grid" class="p-6 grid grid-cols-2 gap-4 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            let diamonds = 0;
+            let totalItems = 0;
+            let currentEq = {};
+            let activeItem = null;
+            let failedOnce = false;
+
+            const shopItems = {
+                fish: [
+                    { id: 'clown', name: 'Clownfish', emoji: '🐠', cost: 12, type: 'swimmer' },
+                    { id: 'blue', name: 'Blue Tang', emoji: '🐟', cost: 20, type: 'swimmer' },
+                    { id: 'shark', name: 'Shark', emoji: '🦈', cost: 50, type: 'swimmer' },
+                    { id: 'octopus', name: 'Octopus', emoji: '🐙', cost: 45, type: 'swimmer' }
+                ],
+                decor: [
+                    { id: 'coral', name: 'Pink Coral', emoji: '🪸', cost: 10, type: 'static' },
+                    { id: 'chest', name: 'Treasure', emoji: '🏴‍☠️', cost: 60, type: 'static' },
+                    { id: 'plant', name: 'Seaweed', emoji: '🌿', cost: 5, type: 'static' }
+                ]
+            };
+
+            function updateUI() {
+                const diaEl = document.getElementById('diamond-count');
+                const levelEl = document.getElementById('stat-level');
+                const xpEl = document.getElementById('xp-bar');
+                if(diaEl) diaEl.innerText = diamonds;
+                if(xpEl) xpEl.style.width = ((totalItems % 5) * 20) + '%';
+                if(levelEl) levelEl.innerText = "Level " + (Math.floor(totalItems / 5) + 1);
+                renderShop('fish');
+            }
+
+            function newProblem() {
+                failedOnce = false;
+                const hintBox = document.getElementById('hint-box');
+                const mathUI = document.getElementById('math-ui');
+                const sonar = document.getElementById('sonar-content');
+                
+                if(hintBox) hintBox.classList.add('hidden');
+                if(mathUI) mathUI.classList.remove('scaffold-active');
+                if(sonar) sonar.innerHTML = `<p class="text-slate-500 italic text-sm">Sonar identifying coordinates...</p>`;
+                
+                const isMult = Math.random() > 0.5;
+                let a, b, ans;
+
+                if(isMult) {
+                    a = (Math.floor(Math.random() * 8 + 1) / 10).toFixed(1);
+                    b = (Math.floor(Math.random() * 8 + 1) / 10).toFixed(1);
+                    ans = (parseFloat(a) * parseFloat(b)).toFixed(2);
+                    currentEq = { q: `${a} × ${b}`, ans: ans, type: 'multiply', aRaw: a, bRaw: b };
+                } else {
+                    b = (Math.random() * 0.4 + 0.1).toFixed(1); 
+                    ans = Math.floor(Math.random() * 4 + 2); 
+                    a = (parseFloat(ans) * parseFloat(b)).toFixed(1);
+                    currentEq = { q: `${a} ÷ ${b}`, ans: ans, type: 'divide', aRaw: a, bRaw: b };
+                }
+
+                const eqEl = document.getElementById('equation');
+                if(eqEl) eqEl.innerText = currentEq.q;
+                generateOptions(currentEq.ans);
+            }
+
+            function generateOptions(correct) {
+                let opts = [correct];
+                while(opts.length < 4) {
+                    let diff = (Math.random() * 0.4 - 0.2);
+                    let fake = (parseFloat(correct) + diff).toFixed(correct.toString().includes('.') ? correct.toString().split('.')[1].length : 0);
+                    if(!opts.includes(fake) && fake >= 0) opts.push(fake);
+                }
+                opts.sort(() => Math.random() - 0.5);
+
+                const grid = document.getElementById('answer-grid');
+                if(!grid) return;
+                grid.innerHTML = '';
+                opts.forEach(o => {
+                    const b = document.createElement('button');
+                    b.className = "bg-slate-800 border-2 border-sky-900 p-4 rounded-xl font-bold hover:bg-sky-900 transition-all text-white text-sm";
+                    b.innerText = o;
+                    b.onclick = () => {
+                        if(o == currentEq.ans) {
+                            diamonds += failedOnce ? 5 : 10;
+                            updateUI();
+                            b.classList.add('bg-green-600', 'border-green-400');
+                            setTimeout(newProblem, 800);
+                        } else {
+                            b.classList.add('bg-red-900', 'border-red-500');
+                            if(!failedOnce) { failedOnce = true; showScaffold(); }
+                        }
+                    };
+                    grid.appendChild(b);
+                });
+            }
+
+            function showScaffold() {
+                const mathUI = document.getElementById('math-ui');
+                const hintBox = document.getElementById('hint-box');
+                const hintText = document.getElementById('hint-text');
+                const sonar = document.getElementById('sonar-content');
+                
+                if(mathUI) mathUI.classList.add('scaffold-active');
+                if(hintBox) hintBox.classList.remove('hidden');
+                
+                if(currentEq.type === 'multiply') {
+                    if(hintText) hintText.innerText = `Decimals are like parts of a square. Multiply to find where they overlap!`;
+                    renderGrid(sonar);
+                } else {
+                    if(hintText) hintText.innerText = `How many 'jumps' of ${currentEq.bRaw} fit into ${currentEq.aRaw}?`;
+                    renderNumberLine(sonar);
+                }
+                renderScaffoldQuestions(currentEq.type);
+            }
+
+            function renderGrid(container) {
+                if(!container) return;
+                container.innerHTML = '';
+                const gridWrap = document.createElement('div');
+                gridWrap.className = 'flex items-center gap-4 h-full';
+                const grid = document.createElement('div');
+                grid.className = 'sonar-grid h-40 w-40';
+                const cols = Math.round(parseFloat(currentEq.aRaw) * 10);
+                const rows = Math.round(parseFloat(currentEq.bRaw) * 10);
+                for(let i=0; i<100; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'sonar-cell';
+                    const col = i % 10; const row = Math.floor(i / 10);
+                    if(col < cols && row < rows) cell.classList.add('overlap');
+                    else if(col < cols) cell.classList.add('shaded-a');
+                    else if(row < rows) cell.classList.add('shaded-b');
+                    grid.appendChild(cell);
+                }
+                gridWrap.appendChild(grid);
+                container.appendChild(gridWrap);
+            }
+
+            function renderNumberLine(container) {
+                if(!container) return;
+                container.innerHTML = '';
+                const wrap = document.createElement('div');
+                wrap.className = 'w-full px-8 relative h-full flex flex-col justify-center';
+                const line = document.createElement('div');
+                line.className = 'w-full h-1 bg-sky-900 relative';
+                const total = parseFloat(currentEq.aRaw);
+                const step = parseFloat(currentEq.bRaw);
+                const target = document.createElement('div');
+                target.className = 'absolute w-1 h-4 bg-red-500 -top-1.5';
+                target.style.left = (total * 10) + '%';
+                line.appendChild(target);
+                wrap.appendChild(line);
+                container.appendChild(wrap);
+            }
+
+            function renderScaffoldQuestions(mode) {
+                const optDiv = document.getElementById('scaffold-options');
+                if(!optDiv) return;
+                optDiv.innerHTML = '';
+                const q = mode === "multiply" ? "Look at the gold squares:" : "Count the jumps:";
+                const optText = mode === "multiply" ? `${currentEq.ans} squares` : `${currentEq.ans} jumps`;
+                
+                const btn = document.createElement('button');
+                btn.className = "bg-sky-800 text-[10px] p-2 rounded-lg hover:bg-sky-700 transition text-left";
+                btn.innerText = "Check visualization: " + optText;
+                btn.onclick = () => {
+                    diamonds += 2;
+                    document.getElementById('math-ui').classList.remove('scaffold-active');
+                    document.getElementById('hint-box').classList.add('hidden');
+                    updateUI();
+                };
+                optDiv.appendChild(btn);
+            }
+
+            window.toggleShop = function() {
+                const m = document.getElementById('shop-modal');
+                if(m) m.style.display = (m.style.display === 'flex' ? 'none' : 'flex');
+            };
+
+            window.switchTab = function(tab) {
+                renderShop(tab);
+            };
+
+            function renderShop(tab) {
+                const grid = document.getElementById('shop-grid');
+                if(!grid) return;
+                grid.innerHTML = '';
+                shopItems[tab].forEach(item => {
+                    const canBuy = diamonds >= item.cost;
+                    const d = document.createElement('div');
+                    d.className = `p-4 rounded-2xl border-2 flex flex-col items-center transition-all ${canBuy ? 'border-sky-800 bg-slate-800 cursor-pointer hover:scale-105' : 'border-slate-800 bg-slate-900 opacity-50'}`;
+                    d.innerHTML = `<span class="text-3xl mb-2">${item.emoji}</span><span class="text-[10px] font-bold text-white">${item.name}</span><span class="text-sky-400 font-mono text-xs">${item.cost}💎</span>`;
+                    if(canBuy) d.onclick = () => { 
+                        activeItem = item; 
+                        toggleShop(); 
+                        document.getElementById('placement-guide').classList.remove('hidden'); 
+                    };
+                    grid.appendChild(d);
+                });
+            }
+
+            function startApp() {
+                if (document.getElementById('equation')) {
+                    updateUI();
+                    newProblem();
+                    document.getElementById('aquarium').onclick = (e) => {
+                        if (!activeItem) return;
+                        const rect = document.getElementById('aquarium').getBoundingClientRect();
+                        const el = document.createElement('div');
+                        el.className = activeItem.type === 'swimmer' ? 'swimmer text-3xl' : 'absolute text-3xl';
+                        el.innerText = activeItem.emoji;
+                        el.style.left = (e.clientX - rect.left) + 'px';
+                        el.style.top = (e.clientY - rect.top) + 'px';
+                        document.getElementById('placed-animals').appendChild(el);
+                        diamonds -= activeItem.cost;
+                        totalItems++;
+                        activeItem = null;
+                        document.getElementById('placement-guide').classList.add('hidden');
+                        updateUI();
+                    };
+                } else {
+                    setTimeout(startApp, 100);
+                }
+            }
+            startApp();
+        })();
+    </script>
+</body>
+</html>
